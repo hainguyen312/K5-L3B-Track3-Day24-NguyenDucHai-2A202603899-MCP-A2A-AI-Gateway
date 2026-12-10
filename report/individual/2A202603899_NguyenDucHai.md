@@ -199,11 +199,43 @@ Bài là **mô phỏng**. Với mỗi phần, một hệ quả cụ thể cho k�
 - **AI**: Claude Code (Claude Opus 5.5) hỗ trợ đọc tài liệu đề, dựng môi trường, khảo sát dữ liệu qua
   MCP (dùng một server riêng ở cổng khác, audit ghi ra thư mục tạm, không lẫn vào
   `mock-data/audit.jsonl` của bài), viết `workflow.py`, `ARCHITECTURE.md` và bản nháp báo cáo này.
-  Tôi đã đọc lại và giải thích được từng nhánh quyết định trong `workflow.py`.
+  Bài bonus MCP Apps (`advanced/`) cũng do Claude Code viết: server, UI, host demo, test và
+  script chụp ảnh. Tôi đã đọc lại và giải thích được từng nhánh quyết định trong `workflow.py`.
 - **Tài liệu**: README, `docs/GUIDE.md`, `docs/mock-server.md`, `docs/resilience.md`, `RUBRIC.md`,
   `RULES.md`, JSON Schema trong `contracts/`, nội dung 5 topic của `get_policy`.
 - **Người đã trao đổi**: không trao đổi với bạn học về bài này.
 
 ## 6. Bonus (nếu làm)
 
-Không làm bài nâng cao (MCP Apps, AG-UI).
+**Bài 1 · MCP Apps** (`advanced/`, hướng dẫn chạy trong [advanced/README.md](../../advanced/README.md)).
+Không làm bài 2 (AG-UI).
+
+- **Server `case-review`** (`advanced/case_review/server.py`): `MCPServer` + extension `Apps` của
+  `mcp` 2.3.0. Chỉ đọc `outputs/` và `traces/`; chỉ ghi `review/flags.jsonl`.
+  - `review_case(case_id)` gắn `ui://case-review/review.html`, trả `structuredContent` gồm
+    assessment, refund lines, bên chịu trách nhiệm, `data_conflicts`, timeline trace, và mỗi
+    `evidence_ref` kèm agent đã `tool_result_consumed` nó (hoặc "không liên kết"). Phần `content`
+    là bản tóm tắt text cho host không hỗ trợ Apps.
+  - `flag_case(case_id, reason_code)` với `visibility = ["app"]`, idempotent.
+  - `list_cases()`, `list_flagged()` cho model.
+- **UI** (`review.html`): HTML thuần tự chứa, handshake `ui/initialize` →
+  `ui/notifications/initialized`, nhận `tool-input`/`tool-result`, gọi `flag_case` qua
+  `tools/call`, báo `size-changed`; chỉ nhận message từ `window.parent`, render bằng `textContent`.
+- **Test** (`advanced/tests/test_case_review.py`, client in-process `Client(server)`): 12 test PASS,
+  gồm đủ 5 tiêu chí:
+  - `_meta.ui` có `resourceUri` và `visibility=["app"]`;
+  - resource trả MIME `text/html;profile=mcp-app`;
+  - phát hiện được ref không liên kết;
+  - 6 dạng `case_id` xấu (ví dụ `../secrets`) bị từ chối;
+  - `flag_case` hai lần chỉ ra 1 dòng, kể cả 5 lời gọi đồng thời chỉ ra 1 dòng.
+- **Demo**: host tối giản (`demo_host.py`, iframe `sandbox="allow-scripts"`) chạy trong Chrome qua
+  `demo_capture.py`. Đã duyệt 3 case (L3A_MOCK_007, L3A_MOCK_022, L3A_MOCK_033) và đánh dấu
+  L3A_MOCK_033 là `WRONG_RESPONSIBLE_PARTY` (xem mục 3.3).
+  - Bấm lần thứ hai: UI báo "Đã đánh dấu từ trước", `review/flags.jsonl` vẫn 1 dòng.
+  - Phía model gọi `flag_case`: host trả 403.
+
+![Host demo: danh sách case, khung app và log JSON-RPC](../../advanced/case_review/demo/0_host_overview.png)
+
+![L3A_MOCK_022: xung đột delivery_date, 5 evidence ref đều có agent](../../advanced/case_review/demo/2_L3A_MOCK_022.png)
+
+![L3A_MOCK_033: đã đánh dấu, lần bấm thứ hai không ghi trùng](../../advanced/case_review/demo/3_L3A_MOCK_033.png)
